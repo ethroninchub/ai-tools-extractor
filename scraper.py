@@ -84,13 +84,21 @@ def _fetch_tool_details(detail_url: str) -> dict:
         html = fetch_html(detail_url)
         soup = BeautifulSoup(html, "lxml")
 
-        # Description: <p> tag whose text is wrapped in « » quote marks
-        for p in soup.find_all("p"):
-            text = p.get_text(strip=True)
-            if text.startswith("«") or ("«" in text and "»" in text):
-                # Strip the quote marks and clean up
-                result["description"] = text.strip("« »").strip()
-                break
+        # Description: og:description / meta description (same source as data-title on listing cards)
+        og_desc = soup.find("meta", property="og:description")
+        if og_desc and og_desc.get("content", "").strip():
+            result["description"] = og_desc["content"].strip()
+        else:
+            meta_desc = soup.find("meta", attrs={"name": "description"})
+            if meta_desc and meta_desc.get("content", "").strip():
+                result["description"] = meta_desc["content"].strip()
+            else:
+                # Fallback: <p> tag wrapped in « » quote marks
+                for p in soup.find_all("p"):
+                    text = p.get_text(strip=True)
+                    if text.startswith("«") or ("«" in text and "»" in text):
+                        result["description"] = text.strip("« »").strip()
+                        break
 
         # Category: first <a> linking to /en/category/ that isn't the "Latest AI" tag
         for cat_link in soup.find_all("a", href=lambda h: h and "/en/category/" in h):
